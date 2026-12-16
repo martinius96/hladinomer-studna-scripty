@@ -27,7 +27,7 @@
         "configurationVersion": 2,
         "configuration": {
           "msgCount": 0,
-          "periodInSeconds": 60,
+          "periodInSeconds": 300,
           "scriptLang": "TBEL",
           "jsScript": "var msg = { temp: 42, humidity: 77 };\nvar metadata = { data: 40 };\nvar msgType = \"POST_TELEMETRY_REQUEST\";\n\nreturn { msg: msg, metadata: metadata, msgType: msgType };",
           "tbelScript": "function randomInt(min, max) {\r\n  return Math.floor(Math.random() * (max - min + 1)) + min;\r\n}\r\n\r\nvar token = 123456789;\r\nvar hodnota = randomInt(60, 65);\r\nmsg = \"hodnota=\" + hodnota + \"&token=\" + token;\r\nvar msgType = \"POST_TELEMETRY_REQUEST\";\r\nreturn { msg: msg, msgType: msgType };",
