@@ -11,26 +11,26 @@
     }
   },
   "metadata": {
-    "version": 8,
+    "version": 15,
     "firstNodeIndex": null,
     "nodes": [
       {
         "type": "org.thingsboard.rule.engine.debug.TbMsgGeneratorNode",
         "name": "Generate",
         "debugSettings": {
-          "failuresEnabled": true,
+          "failuresEnabled": false,
           "allEnabled": false,
-          "allEnabledUntil": 1797380123109
+          "allEnabledUntil": 0
         },
         "singletonMode": false,
         "queueName": null,
         "configurationVersion": 2,
         "configuration": {
           "msgCount": 0,
-          "periodInSeconds": 300,
+          "periodInSeconds": 60,
           "scriptLang": "TBEL",
           "jsScript": "var msg = { temp: 42, humidity: 77 };\nvar metadata = { data: 40 };\nvar msgType = \"POST_TELEMETRY_REQUEST\";\n\nreturn { msg: msg, metadata: metadata, msgType: msgType };",
-          "tbelScript": "function randomInt(min, max) {\n  return Math.floor(Math.random() * (max - min + 1)) + min;\n}\n\nvar token = 123456789;\nvar hodnota = randomInt(60, 65);\nmsg = \"hodnota=\" + hodnota + \"&token=\" + token;\nvar msgType = \"POST_TELEMETRY_REQUEST\";\nreturn { msg: msg, msgType: msgType };",
+          "tbelScript": "function randomInt(min, max) {\r\n  return Math.floor(Math.random() * (max - min + 1)) + min;\r\n}\r\n\r\nvar token = 123456789;\r\nvar hodnota = randomInt(60, 65);\r\nmsg = \"hodnota=\" + hodnota + \"&token=\" + token;\r\nvar msgType = \"POST_TELEMETRY_REQUEST\";\r\nreturn { msg: msg, msgType: msgType };",
           "originatorId": "13814000-1dd2-11b2-8080-808080808080",
           "originatorType": "TENANT"
         },
@@ -43,7 +43,11 @@
       {
         "type": "org.thingsboard.rule.engine.rest.TbRestApiCallNode",
         "name": "Send_data",
-        "debugSettings": null,
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
         "singletonMode": false,
         "queueName": null,
         "configurationVersion": 4,
@@ -68,16 +72,7 @@
             "type": "anonymous"
           },
           "maxInMemoryBufferSizeInKb": 256,
-          "queryParams": [
-            {
-              "key": "hodnota",
-              "value": "msg.hodnota"
-            },
-            {
-              "key": "token",
-              "value": "msg.token"
-            }
-          ]
+          "queryParams": []
         },
         "additionalInfo": {
           "description": "",
