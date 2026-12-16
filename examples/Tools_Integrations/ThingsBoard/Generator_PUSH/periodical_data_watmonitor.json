@@ -11,13 +11,17 @@
     }
   },
   "metadata": {
-    "version": 9,
+    "version": 8,
     "firstNodeIndex": null,
     "nodes": [
       {
         "type": "org.thingsboard.rule.engine.debug.TbMsgGeneratorNode",
         "name": "Generate",
-        "debugSettings": null,
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 1797380123109
+        },
         "singletonMode": false,
         "queueName": null,
         "configurationVersion": 2,
@@ -26,7 +30,7 @@
           "periodInSeconds": 300,
           "scriptLang": "TBEL",
           "jsScript": "var msg = { temp: 42, humidity: 77 };\nvar metadata = { data: 40 };\nvar msgType = \"POST_TELEMETRY_REQUEST\";\n\nreturn { msg: msg, metadata: metadata, msgType: msgType };",
-          "tbelScript": "var token = 123456789;\r\nvar hodnota = Math.floor(Math.random() * (85 - 80 + 1)) + 80; \r\nmsg = \"hodnota=\" + hodnota + \"&token=\" + token;\r\nvar msgType = \"POST_TELEMETRY_REQUEST\";\r\nreturn {msg: msg, msgType: msgType};",
+          "tbelScript": "function randomInt(min, max) {\n  return Math.floor(Math.random() * (max - min + 1)) + min;\n}\n\nvar token = 123456789;\nvar hodnota = randomInt(60, 65);\nmsg = \"hodnota=\" + hodnota + \"&token=\" + token;\nvar msgType = \"POST_TELEMETRY_REQUEST\";\nreturn { msg: msg, msgType: msgType };",
           "originatorId": "13814000-1dd2-11b2-8080-808080808080",
           "originatorType": "TENANT"
         },
@@ -42,16 +46,15 @@
         "debugSettings": null,
         "singletonMode": false,
         "queueName": null,
-        "configurationVersion": 3,
+        "configurationVersion": 4,
         "configuration": {
           "restEndpointUrlPattern": "https://hladinomer.eu/data.php",
           "requestMethod": "POST",
-          "useSimpleClientHttpFactory": false,
           "parseToPlainText": true,
           "ignoreRequestBody": false,
+          "requestBodyTemplate": null,
           "enableProxy": false,
           "useSystemProxyProperties": false,
-          "proxyScheme": null,
           "proxyHost": null,
           "proxyPort": 0,
           "proxyUser": null,
@@ -64,7 +67,17 @@
           "credentials": {
             "type": "anonymous"
           },
-          "maxInMemoryBufferSizeInKb": 256
+          "maxInMemoryBufferSizeInKb": 256,
+          "queryParams": [
+            {
+              "key": "hodnota",
+              "value": "msg.hodnota"
+            },
+            {
+              "key": "token",
+              "value": "msg.token"
+            }
+          ]
         },
         "additionalInfo": {
           "description": "",
