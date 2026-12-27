@@ -1,0 +1,1202 @@
+menu "Ethernet Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config ETHERNET_INIT_OVERRIDE_DISABLE
+        bool
+        default n
+        help
+            Hidden option to override and disable Ethernet initialization on targets that support multiple network
+            interfaces. This provides a mechanism for upper-level applications to override the Ethernet configuration
+            behavior based on application requirements (e.g., when either WiFi or Ethernet should only be enabled).
+            When this option is enabled, both internal EMAC and SPI Ethernet support configuration options are disabled
+            (not available), allowing applications to explicitly enable Ethernet configuration only when needed.
+
+    config ETHERNET_INIT_DEFAULT_ETH_DISABLED
+        bool
+        default n
+        help
+            Hidden option to set default Ethernet initialization selection on targets that support multiple network
+            interfaces. This provides a mechanism for upper-level applications to select network interface default
+            initialization preferences based on application requirements. When this option is enabled, both internal
+            EMAC and SPI Ethernet support configuration are still available to be configured but they are disabled
+            by default.
+
+    # Hidden variables to drive Conditional Dependencies
+    config ETHERNET_SOC_EMAC_SUPPORTED
+        int
+        default 1 if SOC_EMAC_SUPPORTED
+        default 0
+
+    config ETHERNET_SOC_EMAC_SUPPORT_1000M
+        int
+        default 1 if SOC_EMAC_SUPPORT_1000M
+        default 0
+
+    config ETHERNET_SPI_USE_DM9051
+        int
+        default 1 if ETHERNET_SPI_DEV0_DM9051 || ETHERNET_SPI_DEV1_DM9051
+        default 0
+
+    config ETHERNET_SPI_USE_KSZ8851SNL
+        int
+        default 1 if ETHERNET_SPI_DEV0_KSZ8851SNL || ETHERNET_SPI_DEV1_KSZ8851SNL
+        default 0
+
+    config ETHERNET_SPI_USE_W5500
+        int
+        default 1 if ETHERNET_SPI_DEV0_W5500 || ETHERNET_SPI_DEV1_W5500
+        default 0
+
+    config ETHERNET_SPI_USE_W6100
+        int
+        default 1 if ETHERNET_SPI_DEV0_W6100 || ETHERNET_SPI_DEV1_W6100
+        default 0
+
+    config ETHERNET_SPI_USE_CH390
+        int
+        default 1 if ETHERNET_SPI_DEV0_CH390 || ETHERNET_SPI_DEV1_CH390
+        default 0
+
+    config ETHERNET_SPI_USE_ENC28J60
+        int
+        default 1 if ETHERNET_SPI_DEV0_ENC28J60 || ETHERNET_SPI_DEV1_ENC28J60
+        default 0
+
+    config ETHERNET_SPI_USE_LAN865X
+        int
+        default 1 if ETHERNET_SPI_DEV0_LAN865X || ETHERNET_SPI_DEV1_LAN865X
+        default 0
+
+    config ETHERNET_PHY_USE_IP101
+        int
+        default 1 if ETHERNET_PHY_IP101
+        default 0
+
+    config ETHERNET_PHY_USE_LAN87XX
+        int
+        default 1 if ETHERNET_PHY_LAN87XX
+        default 0
+
+    config ETHERNET_PHY_USE_LAN867X
+        int
+        default 1 if ETHERNET_PHY_LAN867X
+        default 0
+
+    config ETHERNET_PHY_USE_DP83848
+        int
+        default 1 if ETHERNET_PHY_DP83848
+        default 0
+
+    config ETHERNET_PHY_USE_KSZ80XX
+        int
+        default 1 if ETHERNET_PHY_KSZ80XX
+        default 0
+
+    config ETHERNET_PHY_USE_RTL8201
+        int
+        default 1 if ETHERNET_PHY_RTL8201
+        default 0
+
+    config ETHERNET_PHY_USE_VSC8541
+        int
+        default 1 if ETHERNET_PHY_VSC8541
+        default 0
+
+    config ETHERNET_PHY_USE_YT8531
+        int
+        default 1 if ETHERNET_PHY_YT8531
+        default 0
+
+    menuconfig ETHERNET_INTERNAL_SUPPORT
+        depends on SOC_EMAC_SUPPORTED && !ETHERNET_INIT_OVERRIDE_DISABLE
+        select ETH_USE_ESP32_EMAC
+        default n if ETHERNET_INIT_DEFAULT_ETH_DISABLED
+        default y
+        bool "Internal EMAC"
+        help
+            Use internal Ethernet MAC controller.
+
+    if ETHERNET_INTERNAL_SUPPORT
+        choice ETHERNET_PHY_INTERFACE
+            prompt "PHY interface"
+            default ETHERNET_PHY_INTERFACE_DEFAULT
+            help
+                Select the communication interface between MAC and PHY chip.
+
+            config ETHERNET_PHY_INTERFACE_DEFAULT
+                bool "Default EMAC interface configuration"
+                help
+                    Will use default hardcoded ESP Ethernet MAC driver configuration
+
+            config ETHERNET_PHY_INTERFACE_RMII
+                bool "Reduced Media Independent Interface (RMII)"
+
+            config ETHERNET_PHY_INTERFACE_RGMII
+                depends on SOC_EMAC_SUPPORT_1000M
+                bool "Reduced Gigabit Media Independent Interface (RGMII)"
+        endchoice
+
+        if ETHERNET_PHY_INTERFACE_RMII
+            choice ETHERNET_RMII_CLK_MODE
+                prompt "RMII CLK mode"
+                default ETHERNET_RMII_CLK_INPUT
+                help
+                    Select external or internal RMII CLK.
+
+                config ETHERNET_RMII_CLK_INPUT
+                    bool "Input RMII CLK from external"
+                    help
+                        MAC will get RMII CLK from outside.
+
+                config ETHERNET_RMII_CLK_OUTPUT
+                    bool "Output RMII CLK from internal"
+                    help
+                        Generate RMII CLK by internal PLL.
+                        This clock can be routed to the external PHY device.
+                        !! WARNING !!
+                        ESP32 Errata: If you want the Ethernet to work with WiFi or BT, don't select ESP32 as RMII
+                        CLK output as it would result in clock instability! Applicable only to ESP32, other ESP32
+                        SoCs (like ESP32P4) are not affected.
+            endchoice
+
+            config ETHERNET_RMII_CLK_GPIO
+                int "RMII CLK GPIO"
+                range ENV_GPIO_RANGE_MIN ENV_GPIO_RANGE_MAX
+                default 50 if IDF_TARGET_ESP32P4
+                default 13 if IDF_TARGET_ESP32S31
+                default 0
+                help
+                    RMII CLK input or output GPIO. See datasheet for available GPIOs.
+
+            config ETHERNET_RMII_CLK_EXT_LOOPBACK_EN
+                depends on !SOC_EMAC_RMII_CLK_OUT_INTERNAL_LOOPBACK && ETHERNET_RMII_CLK_OUTPUT
+                bool "Enable external RMII CLK loopback input"
+                default y
+                help
+                    RMII CLK output signal must be looped back to the EMAC externally on certain chips.
+
+            config ETHERNET_RMII_CLK_EXT_LOOPBACK_IN_GPIO
+                depends on ETHERNET_RMII_CLK_EXT_LOOPBACK_EN
+                int "RMII CLK loopback input GPIO"
+                range -1 ENV_GPIO_RANGE_MAX
+                default 32 if IDF_TARGET_ESP32P4
+                default 0
+                help
+                    Set GPIO number used by RMII REF CLK input to loopback internally generated RMII CLK output.
+                    You can set -1 to use internal CLK routing if target supports it.
+                    See datasheet for available GPIOs.
+
+            if SOC_EMAC_USE_MULTI_IO_MUX
+                config ETHERNET_RMII_TX_EN_GPIO
+                    int "RMII TX_EN GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+                    default 49 if IDF_TARGET_ESP32P4
+                    default 12 if IDF_TARGET_ESP32S31
+                    default 0
+                    help
+                        Set the GPIO number used by RMII TX_EN signal.
+                        See datasheet for available GPIOs.
+
+                config ETHERNET_RMII_TXD0_GPIO
+                    int "RMII TXD0 GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+                    default 34 if IDF_TARGET_ESP32P4
+                    default 8 if IDF_TARGET_ESP32S31
+                    default 0
+                    help
+                        Set the GPIO number used by RMII TXD0 signal.
+                        See datasheet for available GPIOs.
+
+                config ETHERNET_RMII_TXD1_GPIO
+                    int "RMII TXD1 GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+                    default 35 if IDF_TARGET_ESP32P4
+                    default 9 if IDF_TARGET_ESP32S31
+                    default 0
+                    help
+                        Set the GPIO number used by RMII TXD1 signal.
+                        See datasheet for available GPIOs.
+
+                config ETHERNET_RMII_CRS_DV_GPIO
+                    int "RMII CRS_DV GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+                    default 28 if IDF_TARGET_ESP32P4
+                    default 15 if IDF_TARGET_ESP32S31
+                    default 0
+                    help
+                        Set the GPIO number used by RMII CRS_DV signal.
+                        See datasheet for available GPIOs.
+
+                config ETHERNET_RMII_RXD0_GPIO
+                    int "RMII RXD0 GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+                    default 29 if IDF_TARGET_ESP32P4
+                    default 19 if IDF_TARGET_ESP32S31
+                    default 0
+                    help
+                        Set the GPIO number used by RMII RXD0 signal.
+                        See datasheet for available GPIOs.
+
+                config ETHERNET_RMII_RXD1_GPIO
+                    int "RMII RXD1 GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+                    default 30 if IDF_TARGET_ESP32P4
+                    default 18 if IDF_TARGET_ESP32S31
+                    default 0
+                    help
+                        Set the GPIO number used by RMII RXD1 signal.
+                        See datasheet for available GPIOs.
+
+            endif # SOC_EMAC_USE_MULTI_IO_MUX
+
+        endif # ETHERNET_PHY_INTERFACE_RMII
+
+        if ETHERNET_PHY_INTERFACE_RGMII
+            config ETHERNET_RGMII_RX_CLK_GPIO
+                int "RGMII RX_CLK GPIO number"
+                range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+                default 14
+                help
+                    Set the GPIO number used by RGMII RX clock input.
+                    See datasheet for available GPIOs.
+
+            config ETHERNET_RGMII_TX_CLK_GPIO
+                int "RGMII TX_CLK GPIO number"
+                range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+                default 13
+                help
+                    Set the GPIO number used by RGMII TX clock output.
+                    See datasheet for available GPIOs.
+
+            config ETHERNET_RGMII_PHY_REF_CLK_GPIO
+                int "RGMII PHY REF CLK GPIO number"
+                range -1 ENV_GPIO_RANGE_MAX
+                default -1
+                help
+                    Set the GPIO number used for optional 50 MHz RGMII PHY REF clock.
+                    This can be used to clock external PHY without crystal or oscillator.
+                    Set to -1 to disable the clock output.
+
+            if SOC_EMAC_USE_MULTI_IO_MUX
+                config ETHERNET_RGMII_TX_CTL_GPIO
+                    int "RGMII TX_CTL GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+                    default 12
+                    help
+                        Set the GPIO number used by RGMII TX_CTL signal.
+                        See datasheet for available GPIOs.
+
+                config ETHERNET_RGMII_TXD0_GPIO
+                    int "RGMII TXD0 GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+                    default 8
+                    help
+                        Set the GPIO number used by RGMII TXD0 signal.
+                        See datasheet for available GPIOs.
+
+                config ETHERNET_RGMII_TXD1_GPIO
+                    int "RGMII TXD1 GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+                    default 9
+                    help
+                        Set the GPIO number used by RGMII TXD1 signal.
+                        See datasheet for available GPIOs.
+
+                config ETHERNET_RGMII_TXD2_GPIO
+                    int "RGMII TXD2 GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+                    default 10
+                    help
+                        Set the GPIO number used by RGMII TXD2 signal.
+                        See datasheet for available GPIOs.
+
+                config ETHERNET_RGMII_TXD3_GPIO
+                    int "RGMII TXD3 GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+                    default 11
+                    help
+                        Set the GPIO number used by RGMII TXD3 signal.
+                        See datasheet for available GPIOs.
+
+                config ETHERNET_RGMII_RX_CTL_GPIO
+                    int "RGMII RX_CTL GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+                    default 15
+                    help
+                        Set the GPIO number used by RGMII RX_CTL signal.
+                        See datasheet for available GPIOs.
+
+                config ETHERNET_RGMII_RXD0_GPIO
+                    int "RGMII RXD0 GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+                    default 19
+                    help
+                        Set the GPIO number used by RGMII RXD0 signal.
+                        See datasheet for available GPIOs.
+
+                config ETHERNET_RGMII_RXD1_GPIO
+                    int "RGMII RXD1 GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+                    default 18
+                    help
+                        Set the GPIO number used by RGMII RXD1 signal.
+                        See datasheet for available GPIOs.
+
+                config ETHERNET_RGMII_RXD2_GPIO
+                    int "RGMII RXD2 GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+                    default 17
+                    help
+                        Set the GPIO number used by RGMII RXD2 signal.
+                        See datasheet for available GPIOs.
+
+                config ETHERNET_RGMII_RXD3_GPIO
+                    int "RGMII RXD3 GPIO number"
+                    range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+                    default 16
+                    help
+                        Set the GPIO number used by RGMII RXD3 signal.
+                        See datasheet for available GPIOs.
+            endif # SOC_EMAC_USE_MULTI_IO_MUX
+        endif # ETHERNET_PHY_INTERFACE_RGMII
+
+        config ETHERNET_MDC_GPIO
+            int "SMI MDC GPIO number"
+            range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+            default 23 if IDF_TARGET_ESP32
+            default 31 if IDF_TARGET_ESP32P4
+            default 5 if IDF_TARGET_ESP32S31
+            help
+                Set the GPIO number used by SMI MDC.
+
+        config ETHERNET_MDIO_GPIO
+            int "SMI MDIO GPIO number"
+            range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+            default 18 if IDF_TARGET_ESP32
+            default 52 if IDF_TARGET_ESP32P4
+            default 6 if IDF_TARGET_ESP32S31
+            help
+                Set the GPIO number used by SMI MDIO.
+
+        config ETHERNET_PHY_RST_GPIO
+            int "PHY Reset GPIO number"
+            range -1 ENV_GPIO_OUT_RANGE_MAX
+            default 5 if IDF_TARGET_ESP32
+            default 51 if IDF_TARGET_ESP32P4
+            default 7 if IDF_TARGET_ESP32S31
+            help
+                Set the GPIO number used to reset PHY chip.
+                Set to -1 to disable PHY chip hardware reset.
+
+        config ETHERNET_PHY_ADDR
+            int "PHY Address"
+            range -1 31
+            default -1
+            help
+                Set PHY address according your board schematic.
+                Set to -1 to driver try to find the address automatically.
+
+        choice ETHERNET_PHY_MODEL
+            prompt "Ethernet PHY Device"
+            default ETHERNET_PHY_IP101
+            help
+                Select the Ethernet PHY device to use.
+
+            config ETHERNET_PHY_GENERIC
+                bool "Generic 802.3 PHY"
+                help
+                    Any Ethernet PHY chip compliant with IEEE 802.3 can be used. However, while
+                    basic functionality should always work, some specific features might be limited,
+                    even if the PHY meets IEEE 802.3 standard. A typical example is loopback
+                    functionality, where certain PHYs may require setting a specific speed mode to
+                    operate correctly.
+
+            config ETHERNET_PHY_IP101
+                bool "IP101"
+                depends on !ETHERNET_PHY_INTERFACE_RGMII
+                help
+                    IP101 is a single port 10/100 MII/RMII/TP/Fiber Fast Ethernet Transceiver.
+                    Goto http://www.icplus.com.tw/pp-IP101G.html for more information about it.
+
+            config ETHERNET_PHY_RTL8201
+                bool "RTL8201/SR8201"
+                depends on !ETHERNET_PHY_INTERFACE_RGMII
+                help
+                    RTL8201F/SR8201F is a single port 10/100Mb Ethernet Transceiver with auto MDIX.
+                    Goto http://www.corechip-sz.com/productsview.asp?id=22 for more information about it.
+
+            config ETHERNET_PHY_LAN87XX
+                bool "LAN87xx"
+                depends on !ETHERNET_PHY_INTERFACE_RGMII
+                help
+                    Below chips are supported:
+                    LAN8710A is a small footprint MII/RMII 10/100 Ethernet Transceiver with HP Auto-MDIX and
+                        flexPWR® Technology.
+                    LAN8720A is a small footprint RMII 10/100 Ethernet Transceiver with HP Auto-MDIX Support.
+                    LAN8740A/LAN8741A is a small footprint MII/RMII 10/100 Energy Efficient Ethernet Transceiver
+                        with HP Auto-MDIX and flexPWR® Technology.
+                    LAN8742A is a small footprint RMII 10/100 Ethernet Transceiver with HP Auto-MDIX and
+                        flexPWR® Technology.
+                    Goto https://www.microchip.com for more information about them.
+
+            config ETHERNET_PHY_DP83848
+                bool "DP83848"
+                depends on !ETHERNET_PHY_INTERFACE_RGMII
+                help
+                    DP83848 is a single port 10/100Mb/s Ethernet Physical Layer Transceiver.
+                    Goto http://www.ti.com/product/DP83848J for more information about it.
+
+            config ETHERNET_PHY_KSZ80XX
+                bool "KSZ80xx"
+                depends on !ETHERNET_PHY_INTERFACE_RGMII
+                help
+                    With the KSZ80xx series, Microchip offers single-chip 10BASE-T/100BASE-TX
+                    Ethernet Physical Layer Transceivers (PHY).
+                    The following chips are supported: KSZ8001, KSZ8021, KSZ8031, KSZ8041,
+                        KSZ8051, KSZ8061, KSZ8081, KSZ8091
+                    Goto https://www.microchip.com for more information about them.
+
+            config ETHERNET_PHY_LAN867X
+                bool "LAN867x"
+                depends on !ETHERNET_PHY_INTERFACE_RGMII
+                help
+                    The LAN8670/1/2 is a high-performance 10BASE-T1S single-pair Ethernet PHY transceiver for
+                    10 Mbit/s half-duplex networking over a single pair of conductors
+                    Goto https://www.microchip.com for more information about them.
+
+            config ETHERNET_PHY_VSC8541
+                bool "VSC8541"
+                help
+                    VSC8541 is a single-port 10/100/1000BASE-T Gigabit Ethernet transceiver from Microchip.
+                    Link, speed and duplex can be negotiated over MII/GMII/RMII/RGMII depending on hardware.
+
+            config ETHERNET_PHY_YT8531
+                bool "YT8531"
+                depends on SOC_EMAC_SUPPORT_1000M && !ETHERNET_PHY_INTERFACE_RMII
+                help
+                    YT8531S/YT8531SC is a single-port 10/100/1000BASE-T Gigabit Ethernet transceiver from
+                    Motorcomm (裕太微电子). Supports RGMII and SGMII MAC interfaces.
+        endchoice # ETHERNET_PHY_MODEL
+
+        config ETHERNET_PHY_VSC8541_SW_MAC_IFACE
+            bool "Override VSC8541 MAC interface by software"
+            depends on ETHERNET_PHY_VSC8541
+            depends on ETHERNET_PHY_INTERFACE_RMII || ETHERNET_PHY_INTERFACE_RGMII
+            default n
+            help
+                Force the VSC8541 MAC interface in software to match the selected PHY interface,
+                instead of using the bootstrap pins. Intended for debug, for example RMII on a
+                board strapped for RGMII. Leave disabled under normal conditions.
+
+        config ETHERNET_PHY_VSC8541_RGMII_RX_CLK_DELAY
+            depends on ETHERNET_PHY_VSC8541 && !ETHERNET_PHY_INTERFACE_RMII
+            int "VSC8541 RGMII RX clock delay"
+            range 0 7
+            default 4
+            help
+                Configure VSC8541 RGMII RX clock delay index (register 20E2 bits [6:4]).
+                Valid values are 0..7 according to the PHY datasheet delay table.
+
+        config ETHERNET_PHY_VSC8541_RGMII_TX_CLK_DELAY
+            depends on ETHERNET_PHY_VSC8541 && !ETHERNET_PHY_INTERFACE_RMII
+            int "VSC8541 RGMII TX clock delay"
+            range 0 7
+            default 4
+            help
+                Configure VSC8541 RGMII TX clock delay index (register 20E2 bits [2:0]).
+                Valid values are 0..7 according to the PHY datasheet delay table.
+
+        config ETHERNET_PHY_YT8531_RGMII_RXC_DLY_EN
+            depends on ETHERNET_PHY_YT8531
+            bool "YT8531 RGMII RX clock 2 ns coarse delay enable"
+            default y
+            help
+                Enable the ~2 ns coarse RX clock delay built into the YT8531
+                (Chip_Config EXT_0xA001 bit[8]).
+                Typically enabled when the MAC does not add its own RX clock delay.
+
+        config ETHERNET_PHY_YT8531_RGMII_RX_DELAY_SEL
+            depends on ETHERNET_PHY_YT8531
+            int "YT8531 RGMII RX clock fine delay (steps)"
+            range 0 15
+            default 0
+            help
+                Fine delay added to the RGMII RX clock, approximately 150 ps per step
+                (RGMII_Config1 EXT_0xA003 bits[13:10]).
+
+        config ETHERNET_PHY_YT8531_RGMII_TX_DELAY_SEL
+            depends on ETHERNET_PHY_YT8531
+            int "YT8531 RGMII TX clock delay at 1000 Mbps (steps)"
+            range 0 15
+            default 15
+            help
+                TX clock delay applied when operating at 1000 Mbps, approximately 150 ps per step
+                (RGMII_Config1 EXT_0xA003 bits[3:0]).
+
+        config ETHERNET_PHY_YT8531_RGMII_TX_DELAY_SEL_FE
+            depends on ETHERNET_PHY_YT8531
+            int "YT8531 RGMII TX clock delay at 100/10 Mbps (steps)"
+            range 0 15
+            default 15
+            help
+                TX clock delay applied when operating at 100 or 10 Mbps, approximately 150 ps per step
+                (RGMII_Config1 EXT_0xA003 bits[7:4]).
+
+        config ETHERNET_PHY_HOLD_RESET_GPIO
+            bool "Hold PHY reset GPIO during sleep"
+            depends on ETHERNET_PHY_RST_GPIO >= 0 && SOC_EMAC_SUPPORT_SLEEP_RETENTION
+            default y if ETHERNET_EMAC_SLEEP_MODE_ALLOW_PD || ETHERNET_EMAC_SLEEP_MODE_MAC_WAKE_ON_LAN
+            default n
+            help
+                Latch PHY nRST high after hardware reset so the PHY stays out of
+                reset when the GPIO/IOMUX domain (typically TOP) is powered down
+                (for example during Light-sleep).
+
+                Requires ESP-IDF 6.2 or newer (eth_phy_config_t::hold_reset_gpio).
+
+                This option is independent of EMAC Light-sleep mode. Even when
+                EMAC is set to "No sleep" and the CNNT power domain stays up,
+                the PHY reset pin still needs to be held if GPIO/IOMUX is
+                powered down.
+
+        choice ETHERNET_EMAC_SLEEP_MODE
+            prompt "EMAC Light-sleep mode"
+            depends on SOC_EMAC_SUPPORT_SLEEP_RETENTION
+            default ETHERNET_EMAC_SLEEP_MODE_NO_SLEEP
+            help
+                Select internal EMAC behavior during system Light-sleep.
+                Requires ESP-IDF 6.2 or newer (eth_esp32_emac_config_t::sleep_mode).
+
+            config ETHERNET_EMAC_SLEEP_MODE_NO_SLEEP
+                bool "No sleep"
+                help
+                    Do not allocate EMAC retention chains. On targets with a
+                    connectivity power domain, EMAC driver keeps that domain
+                    powered so it survives Light-sleep. However, EMAC still
+                    prevents automatic Light-sleep while the MAC is initialized.
+
+            config ETHERNET_EMAC_SLEEP_MODE_MAC_WAKE_ON_LAN
+                bool "Wake on LAN"
+                help
+                    Keep the connectivity domain powered and wake on a magic
+                    packet.
+
+            config ETHERNET_EMAC_SLEEP_MODE_ALLOW_PD
+                bool "Allow power down"
+                help
+                    Stop EMAC during Light-sleep and retain its registers.
+                    Allow its power domain to power down if no other user
+                    needs it.
+        endchoice
+
+        config ETHERNET_EMAC_SLEEP_MODE
+            int
+            depends on SOC_EMAC_SUPPORT_SLEEP_RETENTION
+            default 0 if ETHERNET_EMAC_SLEEP_MODE_NO_SLEEP
+            default 1 if ETHERNET_EMAC_SLEEP_MODE_MAC_WAKE_ON_LAN
+            default 2 if ETHERNET_EMAC_SLEEP_MODE_ALLOW_PD
+
+        choice ETHERNET_DMA_BURST_LEN
+            prompt "EMAC DMA Burst Length"
+            help
+                If you observe undefined behavior (e.g. LCD glitches) of any DMA capable peripheral (SPI, I2S, etc.)
+                which works normally when Ethernet is not connected over internal EMAC, you need to adjust EMAC DMA
+                burst length since the DMA is shared resource between EMAC and other peripherals. The same applies
+                when you observe Ethernet frames corruption at the output of SPI Ethernet module and you use
+                combination of internal EMAC and SPI Ethernet module as network interfaces.
+                Valid options are "1, 2, 4, 8, 16 and 32" beats. If you select default, driver's internal default
+                value will be used.
+
+            config ETHERNET_DMA_BURST_LEN_DEFAULT
+                bool "EMAC DMA Burst Length driver default"
+
+            config ETHERNET_DMA_BURST_LEN_1
+                bool "EMAC DMA Burst Length 1 beat"
+
+            config ETHERNET_DMA_BURST_LEN_2
+                bool "EMAC DMA Burst Length 2 beats"
+
+            config ETHERNET_DMA_BURST_LEN_4
+                bool "EMAC DMA Burst Length 4 beats"
+
+            config ETHERNET_DMA_BURST_LEN_8
+                bool "EMAC DMA Burst Length 8 beats"
+
+            config ETHERNET_DMA_BURST_LEN_16
+                bool "EMAC DMA Burst Length 16 beats"
+
+            config ETHERNET_DMA_BURST_LEN_32
+                depends on !IDF_TARGET_ESP32S31
+                bool "EMAC DMA Burst Length 32 beats"
+        endchoice #ETHERNET_DMA_BURST_LEN
+
+        menuconfig ETHERNET_PHY_RST_TIMING_EN
+            bool "PHY Reset Timing configuration"
+            default n
+            help
+                Reset timing configuration is automatically optimized for specific PHY chips. For "Generic 802.3 PHY",
+                the default reset timing is set conservatively. If you need faster response times and your chip
+                supports it, enable and configure this option.  Refer to your PHY datasheet "AC Specification" section
+                for supported timing values.
+                NOTE:
+                This option is recommended for use with "Generic 802.3 PHY" implementations. It is not recommended
+                to override specific PHY chip default configurations. However, this option is intentionally kept
+                available even for specific PHY chips for cases where compensation of possible hardware delay is
+                required.
+
+        config ETHERNET_PHY_RST_ASSERT_TIME_US
+            int "PHY Reset Assert Time (microseconds)"
+            depends on ETHERNET_PHY_RST_TIMING_EN
+            range 0 100000
+            default 10000
+            help
+                Time in microseconds to assert the PHY reset signal.
+                This should be long enough to ensure the PHY chip is properly reset.
+
+        config ETHERNET_PHY_RST_DELAY_MS
+            int "PHY Post-Reset Delay (milliseconds)"
+            depends on ETHERNET_PHY_RST_TIMING_EN
+            range -1 4000
+            default 10
+            help
+                Delay in milliseconds after releasing the PHY reset signal.
+                This allows the PHY chip to stabilize before communication begins.
+                When no delay required, set -1.
+
+    endif # ETHERNET_INTERNAL_SUPPORT
+
+    menuconfig ETHERNET_SPI_SUPPORT
+        bool "SPI Ethernet"
+        depends on !ETHERNET_INIT_OVERRIDE_DISABLE
+        default n if ETHERNET_INIT_DEFAULT_ETH_DISABLED
+        default y if !SOC_EMAC_SUPPORTED
+        default n
+        select ETH_USE_SPI_ETHERNET
+        help
+            Use external SPI-Ethernet module(s).
+
+    if ETHERNET_SPI_SUPPORT
+        choice ETHERNET_SPI_DEV0
+            prompt "SPI Ethernet module #1"
+            default ETHERNET_SPI_DEV0_W5500
+            help
+                Select which kind of SPI Ethernet will be used.
+
+            config ETHERNET_SPI_DEV0_DM9051
+                bool "DM9051 Module"
+                select ETH_SPI_ETHERNET_DM9051 # for backward compatibility with IDF<6.0
+
+            config ETHERNET_SPI_DEV0_KSZ8851SNL
+                bool "KSZ8851SNL Module"
+                select ETH_SPI_ETHERNET_KSZ8851SNL # for backward compatibility with IDF<6.0
+
+            config ETHERNET_SPI_DEV0_W5500
+                bool "W5500 Module"
+                select ETH_SPI_ETHERNET_W5500 # for backward compatibility with IDF<6.0
+
+            config ETHERNET_SPI_DEV0_W6100
+                bool "W6100 Module"
+
+            config ETHERNET_SPI_DEV0_CH390
+                bool "CH390 Module"
+
+            config ETHERNET_SPI_DEV0_ENC28J60
+                bool "ENC28J60 Module"
+
+            config ETHERNET_SPI_DEV0_LAN865X
+                bool "LAN865X Module"
+        endchoice
+
+        choice ETHERNET_SPI_DEV1
+            prompt "SPI Ethernet module #2"
+            default ETHERNET_SPI_DEV1_NONE
+            help
+                Select which kind of SPI Ethernet will be used as the second module. Multiple SPI modules can be
+                connected to one SPI interface and can be separately accessed based on state of associated Chip
+                Select (CS).
+
+            config ETHERNET_SPI_DEV1_NONE
+                bool "None"
+
+            config ETHERNET_SPI_DEV1_DM9051
+                bool "DM9051 Module"
+                select ETH_SPI_ETHERNET_DM9051 # for backward compatibility with IDF<6.0
+
+            config ETHERNET_SPI_DEV1_KSZ8851SNL
+                bool "KSZ8851SNL Module"
+                select ETH_SPI_ETHERNET_KSZ8851SNL # for backward compatibility with IDF<6.0
+
+            config ETHERNET_SPI_DEV1_W5500
+                bool "W5500 Module"
+                select ETH_SPI_ETHERNET_W5500 # for backward compatibility with IDF<6.0
+
+            config ETHERNET_SPI_DEV1_W6100
+                bool "W6100 Module"
+
+            config ETHERNET_SPI_DEV1_CH390
+                bool "CH390 Module"
+
+            config ETHERNET_SPI_DEV1_ENC28J60
+                bool "ENC28J60 Module"
+
+            config ETHERNET_SPI_DEV1_LAN865X
+                bool "LAN865X Module"
+        endchoice
+
+        config ETHERNET_SPI_DEV0_ID
+            int
+            default 0 if ETHERNET_SPI_DEV0_DM9051
+            default 1 if ETHERNET_SPI_DEV0_KSZ8851SNL
+            default 2 if ETHERNET_SPI_DEV0_W5500
+            default 3 if ETHERNET_SPI_DEV0_CH390
+            default 4 if ETHERNET_SPI_DEV0_ENC28J60
+            default 5 if ETHERNET_SPI_DEV0_LAN865X
+            default 6 if ETHERNET_SPI_DEV0_W6100
+
+        config ETHERNET_SPI_DEV1_ID
+            depends on !ETHERNET_SPI_DEV1_NONE
+            int
+            default 0 if ETHERNET_SPI_DEV1_DM9051
+            default 1 if ETHERNET_SPI_DEV1_KSZ8851SNL
+            default 2 if ETHERNET_SPI_DEV1_W5500
+            default 3 if ETHERNET_SPI_DEV1_CH390
+            default 4 if ETHERNET_SPI_DEV1_ENC28J60
+            default 5 if ETHERNET_SPI_DEV1_LAN865X
+            default 6 if ETHERNET_SPI_DEV1_W6100
+
+        config ETHERNET_SPI_HOST
+            int "SPI Host Number"
+            default 1
+            help
+                Set the SPI host used to communicate with the SPI Ethernet Controller.
+
+        config ETHERNET_SPI_SCLK_GPIO
+            int "SPI SCLK GPIO number"
+            range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+            default 14 if IDF_TARGET_ESP32
+            default 12 if IDF_TARGET_ESP32S2 || IDF_TARGET_ESP32S3
+            default 6 if IDF_TARGET_ESP32C3 || IDF_TARGET_ESP32C2 || IDF_TARGET_ESP32C6 || IDF_TARGET_ESP32C61
+            default 4 if IDF_TARGET_ESP32H2
+            default 33 if IDF_TARGET_ESP32P4
+            default 8 if IDF_TARGET_ESP32C5
+            default 14
+            help
+                Set the GPIO number used by SPI SCLK.
+
+        config ETHERNET_SPI_MOSI_GPIO
+            int "SPI MOSI GPIO number"
+            range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+            default 13 if IDF_TARGET_ESP32
+            default 11 if IDF_TARGET_ESP32S2 || IDF_TARGET_ESP32S3
+            default 7 if IDF_TARGET_ESP32C3 || IDF_TARGET_ESP32C2 || IDF_TARGET_ESP32C6 || IDF_TARGET_ESP32C61
+            default 5 if IDF_TARGET_ESP32H2
+            default 32 if IDF_TARGET_ESP32P4
+            default 10 if IDF_TARGET_ESP32C5
+            default 13
+            help
+                Set the GPIO number used by SPI MOSI.
+
+        config ETHERNET_SPI_MISO_GPIO
+            int "SPI MISO GPIO number"
+            range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+            default 12 if IDF_TARGET_ESP32
+            default 13 if IDF_TARGET_ESP32S2 || IDF_TARGET_ESP32S3
+            default 2 if IDF_TARGET_ESP32C3 || IDF_TARGET_ESP32C2 || IDF_TARGET_ESP32C6 || IDF_TARGET_ESP32C61
+            default 0 if IDF_TARGET_ESP32H2
+            default 24 if IDF_TARGET_ESP32P4
+            default 9 if IDF_TARGET_ESP32C5
+            default 12
+            help
+                Set the GPIO number used by SPI MISO.
+
+        config ETHERNET_SPI_CLOCK_MHZ
+            int "SPI clock speed (MHz)"
+            range 5 80
+            default 16
+            help
+                Set the clock speed (MHz) of the SPI bus shared by all SPI Ethernet modules.
+                Above ~16 MHz on ESP32 you also need to set ETHERNET_SPI_INPUT_DELAY_NS.
+
+        config ETHERNET_SPI_INPUT_DELAY_NS
+            int "SPI MISO input delay (ns)"
+            range 0 80
+            default 30 if IDF_TARGET_ESP32 && ETHERNET_SPI_CLOCK_MHZ >= 25
+            default 20 if IDF_TARGET_ESP32 && ETHERNET_SPI_CLOCK_MHZ >= 16
+            default 0
+            help
+                Total external delay on MISO at the master pin.
+                The SPI master uses this to align sampling at high SCLK rates;
+                below the per-target "free" range you can leave 0.
+
+        config ETHERNET_SPI_CS0_GPIO
+            int "SPI CS0 GPIO number for SPI Ethernet module #1"
+            range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+            default 15 if IDF_TARGET_ESP32
+            default 10 if IDF_TARGET_ESP32S2 || IDF_TARGET_ESP32C3 || IDF_TARGET_ESP32S3 || IDF_TARGET_ESP32C2
+            default 3 if IDF_TARGET_ESP32C6 || IDF_TARGET_ESP32C5 || IDF_TARGET_ESP32C61
+            default 1 if IDF_TARGET_ESP32H2
+            default 21 if IDF_TARGET_ESP32P4
+            default 15
+            help
+                Set the GPIO number used by SPI CS0, i.e. Chip Select associated with the first SPI Eth module).
+
+        config ETHERNET_SPI_INT0_GPIO
+            int "Interrupt GPIO number SPI Ethernet module #1"
+            range -1 ENV_GPIO_IN_RANGE_MAX
+            default 4 if IDF_TARGET_ESP32 || IDF_TARGET_ESP32S2 || IDF_TARGET_ESP32C3 || IDF_TARGET_ESP32S3
+            default 4 if IDF_TARGET_ESP32C2 || IDF_TARGET_ESP32C6 || IDF_TARGET_ESP32C5
+            default 10 if IDF_TARGET_ESP32H2
+            default 48 if IDF_TARGET_ESP32P4
+            default 0 if IDF_TARGET_ESP32C61
+            default -1
+            help
+                Set the GPIO number used by the first SPI Ethernet module interrupt line.
+                Set -1 to use SPI Ethernet module in polling mode.
+
+        config ETHERNET_SPI_PHY_RST0_GPIO
+            int "PHY Reset GPIO number of SPI Ethernet Module #1"
+            range -1 ENV_GPIO_OUT_RANGE_MAX
+            default -1
+            help
+                Set the GPIO number used to reset PHY chip on the first SPI Ethernet module.
+                Set to -1 to disable PHY chip hardware reset.
+
+        config ETHERNET_SPI_PHY_ADDR0
+            int "PHY Address of SPI Ethernet Module #1"
+            range 0 31
+            default 1
+            help
+                Set the first SPI Ethernet module PHY address according your board schematic.
+
+        config ETHERNET_SPI_AUTOCONFIG_MAC_ADDR0
+            bool "Auto-configure MAC address of SPI Ethernet module #1"
+            default y
+            select ETH_SPI_CONFIG_ENABLE_MAC_ADDR0
+            help
+                Automatically derive the MAC address for the first SPI Ethernet module from
+                the ESP32 base ETH MAC address instead of using a manually entered address.
+
+        config ETHERNET_SPI_LOCAL_ADMIN_MAC_ADDR0
+            bool "Use locally administered MAC address for SPI Ethernet module #1"
+            depends on ETHERNET_SPI_AUTOCONFIG_MAC_ADDR0 && !ETHERNET_INTERNAL_SUPPORT && ESP_MAC_ADDR_UNIVERSE_ETH
+            default y
+            help
+                When enabled (default), a locally administered MAC address is derived from
+                the ESP32 base ETH MAC address using esp_derive_local_mac(). This guarantees
+                the address is unique and does not conflict with manufacturer-assigned addresses.
+
+                When disabled, the ESP_MAC_ETH base address is used directly without the
+                locally administered derivation step. Note that ESP_MAC_ETH returns the
+                address for a single Ethernet interface; use with care when multiple SPI
+                Ethernet modules are present.
+
+                Note: This option is only available when the chip has a dedicated ETH MAC
+                address slot (ESP_MAC_ADDR_UNIVERSE_ETH) and internal EMAC is not enabled.
+                When internal EMAC is also configured, locally administered derivation is
+                always applied to prevent MAC address collision.
+
+        config ETHERNET_SPI_MAC_ADDR0
+            string "MAC address of SPI Ethernet module #1"
+            default "5a:bf:25:e0:41:00"
+            depends on !ETHERNET_SPI_AUTOCONFIG_MAC_ADDR0
+
+        config ETHERNET_SPI_CS1_GPIO
+            depends on !ETHERNET_SPI_DEV1_NONE
+            int "SPI CS1 GPIO number for SPI Ethernet module #2"
+            range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+            default 32 if IDF_TARGET_ESP32
+            default 7 if IDF_TARGET_ESP32S2 || IDF_TARGET_ESP32S3
+            default 8 if IDF_TARGET_ESP32C3
+            default 21 if IDF_TARGET_ESP32C6
+            default 3 if IDF_TARGET_ESP32C2
+            default 11 if IDF_TARGET_ESP32H2
+            default 23 if IDF_TARGET_ESP32P4 || IDF_TARGET_ESP32C61
+            default 1 if IDF_TARGET_ESP32C5
+            default 7
+            help
+                Set the GPIO number used by SPI CS1, i.e. Chip Select associated with the second SPI Eth module.
+
+        config ETHERNET_SPI_INT1_GPIO
+            depends on !ETHERNET_SPI_DEV1_NONE
+            int "Interrupt GPIO number SPI Ethernet module #2"
+            range -1 ENV_GPIO_IN_RANGE_MAX
+            default 33 if IDF_TARGET_ESP32
+            default 5 if IDF_TARGET_ESP32S2 || IDF_TARGET_ESP32C3 || IDF_TARGET_ESP32S3 || IDF_TARGET_ESP32C2
+            default 5 if IDF_TARGET_ESP32C6 || IDF_TARGET_ESP32C5
+            default 9 if IDF_TARGET_ESP32H2
+            default 47 if IDF_TARGET_ESP32P4
+            default 1 if IDF_TARGET_ESP32C61
+            default -1
+            help
+                Set the GPIO number used by the second SPI Ethernet module interrupt line.
+                Set -1 to use SPI Ethernet module in polling mode.
+
+        config ETHERNET_SPI_PHY_RST1_GPIO
+            depends on !ETHERNET_SPI_DEV1_NONE
+            int "PHY Reset GPIO number of SPI Ethernet Module #2"
+            range -1 ENV_GPIO_OUT_RANGE_MAX
+            default -1
+            help
+                Set the GPIO number used to reset PHY chip on the second SPI Ethernet module.
+                Set to -1 to disable PHY chip hardware reset.
+
+        config ETHERNET_SPI_PHY_ADDR1
+            depends on !ETHERNET_SPI_DEV1_NONE
+            int "PHY Address of SPI Ethernet Module #2"
+            range 0 31
+            default 1
+            help
+                Set the second SPI Ethernet module PHY address according your board schematic.
+
+        config ETHERNET_SPI_AUTOCONFIG_MAC_ADDR1
+            depends on !ETHERNET_SPI_DEV1_NONE
+            bool "Auto-configure MAC address of SPI Ethernet module #2"
+            default y
+            help
+                Automatically derive the MAC address for the second SPI Ethernet module from
+                the ESP32 base ETH MAC address instead of using a manually entered address.
+
+        config ETHERNET_SPI_LOCAL_ADMIN_MAC_ADDR1
+            bool "Use locally administered MAC address for SPI Ethernet module #2"
+            depends on ETHERNET_SPI_AUTOCONFIG_MAC_ADDR1 && !ETHERNET_SPI_DEV1_NONE && !ETHERNET_INTERNAL_SUPPORT && ESP_MAC_ADDR_UNIVERSE_ETH
+            default y
+            help
+                When enabled (default), a locally administered MAC address is derived from
+                the ESP32 base ETH MAC address (incremented by one) using esp_derive_local_mac().
+                This guarantees the address is unique and does not conflict with
+                manufacturer-assigned addresses.
+
+                When disabled, the incremented base ETH MAC address is used directly without
+                the locally administered derivation step. Note that ESP_MAC_ETH returns the
+                address for a single Ethernet interface; use with care when multiple SPI
+                Ethernet modules are present.
+
+                Note: This option is only available when the chip has a dedicated ETH MAC
+                address slot (ESP_MAC_ADDR_UNIVERSE_ETH) and internal EMAC is not enabled.
+                When internal EMAC is also configured, locally administered derivation is
+                always applied to prevent MAC address collision.
+
+        config ETHERNET_SPI_MAC_ADDR1
+            string "MAC address of SPI Ethernet module #2"
+            default "5a:bf:25:e0:41:01"
+            depends on (!ETHERNET_SPI_AUTOCONFIG_MAC_ADDR1) && (!ETHERNET_SPI_DEV1_NONE)
+
+        config ETHERNET_SPI_POLLING0_MS_VAL
+            depends on ETHERNET_SPI_INT0_GPIO < 0
+            int "Polling period in msec of SPI Ethernet Module #1"
+            default 10
+            help
+                Set SPI Ethernet module polling period.
+
+        config ETHERNET_SPI_POLLING1_MS_VAL
+            depends on !ETHERNET_SPI_DEV1_NONE && ETHERNET_SPI_INT1_GPIO < 0
+            int "Polling period in msec of SPI Ethernet Module #2"
+            default 10
+            help
+                Set SPI Ethernet module polling period.
+
+        # Hidden variable to ensure that polling period option is visible only when interrupt is set disabled and
+        # it is set to known value (0) when interrupt is enabled at the same time.
+        config ETHERNET_SPI_POLLING0_MS
+            int
+            default ETHERNET_SPI_POLLING0_MS_VAL if ETHERNET_SPI_POLLING0_MS_VAL > 0
+            default 0
+
+        # Hidden variable to ensure that polling period option is visible only when interrupt is set disabled and
+        # it is set to known value (0) when interrupt is enabled at the same time.
+        config ETHERNET_SPI_POLLING1_MS
+            depends on !ETHERNET_SPI_DEV1_NONE
+            int
+            default ETHERNET_SPI_POLLING1_MS_VAL if ETHERNET_SPI_POLLING1_MS_VAL > 0
+            default 0
+
+        choice ETHERNET_ENC28J60_DUPLEX_MODE
+            depends on ETHERNET_SPI_DEV0_ENC28J60 || ETHERNET_SPI_DEV1_ENC28J60
+            prompt "Duplex Mode"
+            default ETHERNET_ENC28J60_DUPLEX_HALF
+            help
+                Select ENC28J60 Duplex operation mode.
+
+            config ETHERNET_ENC28J60_DUPLEX_FULL
+                bool "Full Duplex"
+                help
+                    Set ENC28J60 to Full Duplex mode. Do not forget to manually set the remote node (switch, router
+                    or Ethernet controller) to full-duplex operation mode too.
+
+            config ETHERNET_ENC28J60_DUPLEX_HALF
+                bool "Half Duplex"
+                help
+                    Set ENC28J60 to Half Duplex mode.
+        endchoice # EXAMPLE_ENC28J60_DUPLEX_MODE
+    endif # ETHERNET_SPI_SUPPORT
+
+    if ETHERNET_PHY_LAN867X || ETHERNET_SPI_DEV0_LAN865X || ETHERNET_SPI_DEV1_LAN865X
+        menu "10BASE-T1S PLCA"
+            config ETHERNET_USE_PLCA
+                bool "Use PLCA"
+                default n
+                help
+                    Use PLCA instead of CSMA/CD, in some cases PLCA may be more robust against collisions and ensures
+                    deterministic latency.
+
+            choice ETHERNET_PLCA_NODE_ROLE
+                depends on ETHERNET_USE_PLCA
+                prompt "PLCA Node Role"
+                default ETHERNET_PLCA_COORDINATOR
+                help
+                    Select a role of PLCA node.
+
+                config ETHERNET_PLCA_COORDINATOR
+                    bool "PLCA Coordinator"
+                    help
+                        Configure node as PLCA coordinator.
+
+                config ETHERNET_PLCA_FOLLOWER
+                    bool "PLCA Follower"
+                    help
+                        Configure node as PLCA follower.
+            endchoice #ETHERNET_PLCA_MODE
+
+            config ETHERNET_PLCA_ID
+                depends on ETHERNET_PLCA_FOLLOWER
+                int "LAN867x PLCA ID"
+                range 1 255
+                default 1
+                help
+                    Set PLCA ID (each device in the network must have unique PLCA id)
+
+            config ETHERNET_PLCA_NODE_COUNT
+                depends on ETHERNET_PLCA_COORDINATOR
+                int "PLCA Node Count"
+                range 2 255
+                default 2
+                help
+                    Set PLCA node count (amount of nodes in the network including this one)
+
+            config ETHERNET_PLCA_BURST_COUNT
+                depends on ETHERNET_USE_PLCA
+                int "PLCA Maximum Burst Count"
+                range 0 255
+                default 0
+                help
+                    Number of additional frames that may be transmitted in a burst.
+                    Burst mode is disabled when set to 0 and only one frame will be transmitted per Transmit
+                    Opportunity.
+
+            config ETHERNET_PLCA_BURST_TIMER
+                depends on ETHERNET_PLCA_BURST_COUNT > 0
+                int "PLCA Burst Timer"
+                range 1 255
+                default 128
+                help
+                    The amount of time allowed following the transmission of a frame which the node will continue
+                    to transmit and hold the multidrop network waiting for the MAC to transmit an additional frame.
+                    The time is represented in increments of 100 ns (i.e., 1 BT).
+
+            config ETHERNET_PLCA_MULTI_IDS_EN
+                depends on ETHERNET_USE_PLCA
+                bool "Use Multiple Local IDs"
+                default n
+                help
+                    Enable option to assign multiple Local IDs to a node.
+
+            config ETHERNET_PLCA_MULTI_IDS
+                depends on ETHERNET_PLCA_MULTI_IDS_EN
+                string "Node Multiple Local IDs"
+                default "1 3 6"
+                help
+                    Assigning multiple Local IDs to a node so the node can utilize multiple transmit opportunities
+                    during one PLCA bus cycle. Use ' '(space) as delimiter and decimal numbers to define transmit
+                    opportunities, for example "1 3 6". Maximum is 8 additional transmit opportunities per PLCA bus
+                    cycle for the node.
+                    WARNINGS:
+                    * Don't forget to configure PLCA node count appropriately in PLCA Coordinator settings!
+                    * Be aware that if consecutive transmit opportunities are assigned to the same node, transmit
+                    opportunities following a packet transmission will not be used until after the inter-packet gap
+                    (IPG) has expired (9.6us). The same behavior may be observed even when consecutive transmit
+                    opportunity is assigned to other node but is not used by that node at the time (e.g., no data to
+                    transmit). If transmit opportunity timer value is set lower than IPG, the next transmit opportunity
+                    cannot still be used by Multi Local ID node since the IPG hasn't expired yet.
+
+            config ETHERNET_PLCA_TOT
+                depends on ETHERNET_USE_PLCA
+                int "Transmit Opportunity Timer"
+                default 32
+                help
+                    Maximum time a node has to start transmission during its assigned transmit opportunity.
+                    The time is represented in increments of 100 ns (i.e., 1 BT). Default value is 3.2us.
+                    WARNING:
+                    * This parameter must be configured the same for all nodes on the multidrop mixing segment!
+
+        endmenu # PLCA
+    endif # ETHERNET_PHY_LAN867X
+
+    config ETHERNET_OPENETH_SUPPORT
+        bool "OpenCores Ethernet MAC (EXPERIMENTAL)"
+        depends on !ETHERNET_INIT_OVERRIDE_DISABLE
+        depends on SOC_WIFI_SUPPORTED || SOC_EMAC_SUPPORTED
+        depends on !(ETHERNET_INTERNAL_SUPPORT || ETHERNET_SPI_SUPPORT)
+        select ETH_USE_OPENETH
+        default n
+        help
+            When this option is enabled, the example is built with support for
+            OpenCores Ethernet MAC, which allows testing the example in QEMU.
+            Note that this option is used for internal testing purposes, and
+            not officially supported. Examples built with this option enabled
+            will not run on a real ESP32 chips.
+
+    menu "Rx Task Configuration"
+        depends on ETHERNET_INTERNAL_SUPPORT || ETHERNET_SPI_SUPPORT || ETHERNET_OPENETH_SUPPORT
+        config ETHERNET_RX_TASK_STACK_SIZE
+            int "EMAC Rx Task Stack Size"
+            default -1
+            help
+                Set stack size for EMAC Rx task in B.
+                When set to -1, the default ESP-IDF value is used.
+
+        config ETHERNET_RX_TASK_PRIO
+            int "EMAC Rx Task Priority"
+            default -1
+            range -1 25
+            help
+                Set priority of EMAC RX task.
+                When set to -1, the default ESP-IDF value is used.
+    endmenu
+
+    config ETHERNET_DEFAULT_EVENT_HANDLER
+        bool "Enable Default Ethernet Event Handler"
+        depends on ETHERNET_INTERNAL_SUPPORT || ETHERNET_SPI_SUPPORT || ETHERNET_OPENETH_SUPPORT
+        default y
+        help
+            Enable default Ethernet event handler which logs basic Ethernet link statuses.
+
+    choice ETHERNET_BOARD_SPECIFIC_INIT
+        prompt "Board Specific Init"
+        depends on ETHERNET_INTERNAL_SUPPORT || ETHERNET_SPI_SUPPORT
+        default ETHERNET_BOARD_SPECIFIC_INIT_NONE
+
+        config ETHERNET_BOARD_SPECIFIC_INIT_NONE
+            bool "Disabled"
+
+        config ETHERNET_BOARD_SPECIFIC_INIT_DEFAULT
+            bool "Default Init Function"
+            help
+                Enables additional configuration options related to specific board initialization.
+
+        config ETHERNET_BOARD_SPECIFIC_INIT_WEAK
+            bool "Weak Function"
+            help
+                Define your own Board Specific initialization function.
+                ```esp_err_t eth_board_specific_init(esp_eth_handle_t eth_handle)```
+    endchoice
+
+    config ETHERNET_EXT_OSC_EN_GPIO_NUM
+        depends on ETHERNET_BOARD_SPECIFIC_INIT_DEFAULT
+        int "External oscillator enable GPIO number"
+        range -1 ENV_GPIO_OUT_RANGE_MAX
+        default -1
+        help
+            Set the GPIO number used to enable external oscillator.
+            Set to -1 to not use.
+endmenu
