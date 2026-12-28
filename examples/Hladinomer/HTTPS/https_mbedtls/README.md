@@ -10,5 +10,6 @@
 * If data present in Queue, HTTPS task will do HTTPS request with that data (data will be removed, so Queue is again empty)
 * Maximum waiting time for HTTPS request task for data is portMAX_DELAY (almost 50 days)
 * Program is using Root CA cert from bundle (test webserver was using ISRG Root X1)
+* <img width="857" height="837" alt="image" src="https://github.com/user-attachments/assets/020eb5fd-13f0-421e-a521-fd1a5111cf52" />
 * <img width="1348" height="731" alt="image" src="https://github.com/user-attachments/assets/f5b56923-6ee6-43ed-9605-c819d06fa311" />
 
