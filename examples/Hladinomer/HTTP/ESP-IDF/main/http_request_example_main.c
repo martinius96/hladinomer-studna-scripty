@@ -13,7 +13,6 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "esp_system.h"
-#include "esp_wifi.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "nvs_flash.h"
@@ -76,14 +75,15 @@ static void ultrasonic(void *pvParamters)
 			}
 		} else {
 			printf("Measurement %d: %ld cm\n", index_loop, distance);
+            vTaskDelay(30 / portTICK_PERIOD_MS);
        avg_distance +=  distance;
       index_loop++;
 		}
     }
       avg_distance = avg_distance / 10;
       distance  = avg_distance;
-    xQueueSend(q,(void *)&distance,(TickType_t )0); // add the counter value to the queue
-            for(int countdown = 300; countdown >= 0; countdown--) {
+      xQueueSend(q,(void *)&distance,(TickType_t )0); // add the value to the queue
+            for(int countdown = 300; countdown >= 0; countdown--) { //300s countdown before sending again
             ESP_LOGI(TAG2, "%d... ", countdown);
             vTaskDelay(1000 / portTICK_PERIOD_MS);
         }
@@ -92,89 +92,128 @@ static void ultrasonic(void *pvParamters)
 
 static void http_get_task(void *pvParameters)
 {
+    (void)pvParameters;
+
     const struct addrinfo hints = {
         .ai_family = AF_INET,
         .ai_socktype = SOCK_STREAM,
     };
-    struct addrinfo *res;
-    struct in_addr *addr;
-    int s, r;
+    struct addrinfo *res = NULL;
     char recv_buf[64];
-    uint32_t distance;
-     if(q == NULL){
-        printf("Queue is not ready \n");
-        return;
-    }
-    while(1) {
-    xQueueReceive(q,&distance,portMAX_DELAY); 
-    char REQUEST [1000];
-	  char values [250];
-	  sprintf(values, "hodnota=%ld&token=123456789", distance);
-    sprintf (REQUEST, "POST /studna_s_prekladom/data.php HTTP/1.0\r\nHost: "WEB_SERVER"\r\nUser-Agent: ESP32\r\nConnection: close\r\nContent-Type: application/x-www-form-urlencoded;\r\nContent-Length:%d\r\n\r\n%s\r\n",strlen(values),values);
-        int err = getaddrinfo(WEB_SERVER, WEB_PORT, &hints, &res);
+    char values[256];
+    char request[1024];
+    uint32_t distance = 0;
 
-        if(err != 0 || res == NULL) {
-            ESP_LOGE(TAG, "DNS lookup failed err=%d res=%p", err, res);
-            vTaskDelay(1000 / portTICK_PERIOD_MS);
+    if (q == NULL) {
+        ESP_LOGE(TAG, "Queue is not ready");
+        vTaskSuspend(NULL);
+    }
+
+    while (true) {
+        if (xQueueReceive(q, &distance, portMAX_DELAY) != pdTRUE) {
             continue;
         }
 
-        /* Code to print the resolved IP.
+        int vlen = snprintf(values, sizeof(values), "hodnota=%" PRIu32 "&token=123456789", distance);
+        if (vlen < 0 || vlen >= (int)sizeof(values)) {
+            ESP_LOGE(TAG, "Values buffer overflow");
+            continue;
+        }
 
-           Note: inet_ntoa is non-reentrant, look at ipaddr_ntoa_r for "real" code */
-        addr = &((struct sockaddr_in *)res->ai_addr)->sin_addr;
-        ESP_LOGI(TAG, "DNS lookup succeeded. IP=%s", inet_ntoa(*addr));
+        int rlen = snprintf(
+            request,
+            sizeof(request),
+            "POST /studna_s_prekladom/data.php HTTP/1.0\r\n"
+            "Host: %s\r\n"
+            "User-Agent: ESP32\r\n"
+            "Connection: close\r\n"
+            "Content-Type: application/x-www-form-urlencoded\r\n"
+            "Content-Length: %d\r\n\r\n"
+            "%s",
+            WEB_SERVER,
+            vlen,
+            values
+        );
+        if (rlen < 0 || rlen >= (int)sizeof(request)) {
+            ESP_LOGE(TAG, "Request buffer overflow");
+            continue;
+        }
 
-        s = socket(res->ai_family, res->ai_socktype, 0);
-        if(s < 0) {
-            ESP_LOGE(TAG, "... Failed to allocate socket.");
+        int err = getaddrinfo(WEB_SERVER, WEB_PORT, &hints, &res);
+        if (err != 0 || res == NULL) {
+            ESP_LOGE(TAG, "DNS lookup failed err=%d res=%p", err, res);
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            continue;
+        }
+
+        char ip_str[INET_ADDRSTRLEN] = {0};
+        struct sockaddr_in *addr_in = (struct sockaddr_in *)res->ai_addr;
+        inet_ntop(AF_INET, &addr_in->sin_addr, ip_str, sizeof(ip_str));
+        ESP_LOGI(TAG, "DNS lookup succeeded. IP=%s", ip_str);
+
+        int s = socket(res->ai_family, res->ai_socktype, IPPROTO_TCP);
+        if (s < 0) {
+            ESP_LOGE(TAG, "... Failed to allocate socket. errno=%d", errno);
             freeaddrinfo(res);
-            vTaskDelay(1000 / portTICK_PERIOD_MS);
+            res = NULL;
+            vTaskDelay(pdMS_TO_TICKS(1000));
             continue;
         }
         ESP_LOGI(TAG, "... allocated socket");
 
-        if(connect(s, res->ai_addr, res->ai_addrlen) != 0) {
+        if (connect(s, res->ai_addr, res->ai_addrlen) != 0) {
             ESP_LOGE(TAG, "... socket connect failed errno=%d", errno);
             close(s);
             freeaddrinfo(res);
-            vTaskDelay(4000 / portTICK_PERIOD_MS);
+            res = NULL;
+            vTaskDelay(pdMS_TO_TICKS(4000));
             continue;
         }
-
         ESP_LOGI(TAG, "... connected");
-        freeaddrinfo(res);
 
-        if (write(s, REQUEST, strlen(REQUEST)) < 0) {
-            ESP_LOGE(TAG, "... socket send failed");
+        freeaddrinfo(res);
+        res = NULL;
+
+        size_t total_sent = 0;
+        size_t req_len = (size_t)rlen;
+        bool send_ok = true;
+        while (total_sent < req_len) {
+            ssize_t sent = write(s, request + total_sent, req_len - total_sent);
+            if (sent <= 0) {
+                ESP_LOGE(TAG, "... socket send failed errno=%d", errno);
+                send_ok = false;
+                break;
+            }
+            total_sent += (size_t)sent;
+        }
+        if (!send_ok) {
             close(s);
-            vTaskDelay(4000 / portTICK_PERIOD_MS);
+            vTaskDelay(pdMS_TO_TICKS(4000));
             continue;
         }
         ESP_LOGI(TAG, "... socket send success");
 
-        struct timeval receiving_timeout;
-        receiving_timeout.tv_sec = 5;
-        receiving_timeout.tv_usec = 0;
-        if (setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &receiving_timeout,
-                sizeof(receiving_timeout)) < 0) {
-            ESP_LOGE(TAG, "... failed to set socket receiving timeout");
+        struct timeval receiving_timeout = {
+            .tv_sec = 5,
+            .tv_usec = 0,
+        };
+        if (setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &receiving_timeout, sizeof(receiving_timeout)) < 0) {
+            ESP_LOGE(TAG, "... failed to set socket receiving timeout errno=%d", errno);
             close(s);
-            vTaskDelay(4000 / portTICK_PERIOD_MS);
+            vTaskDelay(pdMS_TO_TICKS(4000));
             continue;
         }
         ESP_LOGI(TAG, "... set socket receiving timeout success");
 
-        /* Read HTTP response */
-        do {
-            bzero(recv_buf, sizeof(recv_buf));
-            r = read(s, recv_buf, sizeof(recv_buf)-1);
-            for(int i = 0; i < r; i++) {
-                putchar(recv_buf[i]);
-            }
-        } while(r > 0);
+        int r = 0;
+        while ((r = read(s, recv_buf, sizeof(recv_buf) - 1)) > 0) {
+            recv_buf[r] = '\0';
+            printf("%s", recv_buf);
+        }
+        int last_errno = errno;
+        printf("\n");
 
-        ESP_LOGI(TAG, "... done reading from socket. Last read return=%d errno=%d.", r, errno);
+        ESP_LOGI(TAG, "... done reading from socket. Last read return=%d errno=%d.", r, last_errno);
         close(s);
         ESP_LOGI(TAG, "Starting again!");
     }
