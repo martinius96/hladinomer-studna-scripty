@@ -9,4 +9,6 @@
 * HTTP request task is waiting until any data are in the Queue
 * If data present in Queue, HTTP task will do HTTP request with that data (data will be removed, so Queue is again empty)
 * Maximum waiting time for HTTP request task for data is portMAX_DELAY (almost 50 days)
+* <img width="752" height="513" alt="image" src="https://github.com/user-attachments/assets/79165e14-9e8d-4ad7-9604-2194bc773f07" />
+
 
